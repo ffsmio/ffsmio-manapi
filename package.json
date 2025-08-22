@@ -1,0 +1,134 @@
+{
+  "name": "@ffsm/manapi",
+  "version": "1.0.0",
+  "description": "React snapshot utilities for capturing and measuring DOM elements",
+  "keywords": [
+    "react",
+    "snapshot",
+    "dom",
+    "measure",
+    "utilities",
+    "typescript"
+  ],
+  "homepage": "https://github.com/ffsmio/ffsmio-snapshot#readme",
+  "bugs": {
+    "url": "https://github.com/ffsmio/ffsmio-snapshot/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ffsmio/ffsmio-snapshot.git"
+  },
+  "license": "MIT",
+  "author": {
+    "name": "FFSM Team",
+    "email": "s3tech.vn@gmail.com"
+  },
+  "main": "dist/index.js",
+  "module": "dist/index.esm.js",
+  "types": "dist/index.d.ts",
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "README.md",
+    "CHANGELOG.md"
+  ],
+  "engines": {
+    "node": ">=16.0.0"
+  },
+  "scripts": {
+    "build": "yarn clean && rollup -c",
+    "build:dev": "rollup -c --environment NODE_ENV:development",
+    "build:prod": "yarn clean && rollup -c --environment NODE_ENV:production",
+    "clean": "rimraf dist",
+    "dev": "rollup -c --watch",
+    "watch": "rollup -c --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "prepublishOnly": "yarn build:prod && yarn typecheck",
+    "prepack": "yarn build:prod",
+    "postpack": "yarn clean"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "require": "./dist/index.js",
+      "import": "./dist/index.esm.js",
+      "default": "./dist/index.esm.js"
+    },
+    "./clone-deep": {
+      "types": "./dist/clone-deep.d.ts",
+      "require": "./dist/clone-deep.js",
+      "import": "./dist/clone-deep.esm.js",
+      "default": "./dist/clone-deep.esm.js"
+    },
+    "./create-slice": {
+      "types": "./dist/create-slice.d.ts",
+      "require": "./dist/create-slice.js",
+      "import": "./dist/create-slice.esm.js",
+      "default": "./dist/create-slice.esm.js"
+    },
+    "./env": {
+      "types": "./dist/env.d.ts",
+      "require": "./dist/env.js",
+      "import": "./dist/env.esm.js",
+      "default": "./dist/env.esm.js"
+    },
+    "./flatten": {
+      "types": "./dist/flatten.d.ts",
+      "require": "./dist/flatten.js",
+      "import": "./dist/flatten.esm.js",
+      "default": "./dist/flatten.esm.js"
+    },
+    "./http": {
+      "types": "./dist/http.d.ts",
+      "require": "./dist/http.js",
+      "import": "./dist/http.esm.js",
+      "default": "./dist/http.esm.js"
+    },
+    "./interpolate": {
+      "types": "./dist/interpolate.d.ts",
+      "require": "./dist/interpolate.js",
+      "import": "./dist/interpolate.esm.js",
+      "default": "./dist/interpolate.esm.js"
+    },
+    "./is-equal": {
+      "types": "./dist/is-equal.d.ts",
+      "require": "./dist/is-equal.js",
+      "import": "./dist/is-equal.esm.js",
+      "default": "./dist/is-equal.esm.js"
+    },
+    "./react": {
+      "types": "./dist/react/index.d.ts",
+      "require": "./dist/react/index.js",
+      "import": "./dist/react/index.esm.js",
+      "default": "./dist/react/index.esm.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "peerDependencies": {
+    "react": ">=16.0.0"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": false
+    }
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "devDependencies": {
+    "@rollup/plugin-commonjs": "^28.0.6",
+    "@rollup/plugin-node-resolve": "^16.0.1",
+    "@rollup/plugin-terser": "^0.4.4",
+    "@rollup/plugin-typescript": "^12.1.4",
+    "@types/node": "^24.3.0",
+    "@types/react": "^19.1.10",
+    "glob": "^11.0.3",
+    "react": "^19.1.1",
+    "rimraf": "^6.0.1",
+    "rollup": "^4.47.1",
+    "ts-node": "^10.9.2",
+    "tslib": "^2.8.1",
+    "typescript": "^5.9.2"
+  }
+}
