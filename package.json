@@ -97,6 +97,24 @@
       "import": "./dist/is-equal.esm.js",
       "default": "./dist/is-equal.esm.js"
     },
+    "./logger": {
+      "types": "./dist/logger.d.ts",
+      "require": "./dist/logger.js",
+      "import": "./dist/logger.esm.js",
+      "default": "./dist/logger.esm.js"
+    },
+    "./make-requests": {
+      "types": "./dist/make-requests.d.ts",
+      "require": "./dist/make-requests.js",
+      "import": "./dist/make-requests.esm.js",
+      "default": "./dist/make-requests.esm.js"
+    },
+    "./storage": {
+      "types": "./dist/storage.d.ts",
+      "require": "./dist/storage.js",
+      "import": "./dist/storage.esm.js",
+      "default": "./dist/storage.esm.js"
+    },
     "./react": {
       "types": "./dist/react/index.d.ts",
       "require": "./dist/react/index.js",
@@ -130,5 +148,11 @@
     "ts-node": "^10.9.2",
     "tslib": "^2.8.1",
     "typescript": "^5.9.2"
+  },
+  "dependencies": {
+    "clsx": "^2.1.1",
+    "framer-motion": "^12.23.12",
+    "lucide-react": "^0.541.0",
+    "tailwind-merge": "^3.3.1"
   }
 }

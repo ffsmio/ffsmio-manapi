@@ -6,3 +6,6 @@ export * from "./http";
 export * from "./interpolate";
 export * from "./is-equal";
 export * from "./types";
+export * from "./logger";
+export * from "./make-requests";
+export * from "./storage";

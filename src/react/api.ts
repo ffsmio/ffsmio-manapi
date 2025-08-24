@@ -1,341 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PayloadAction } from "../create-slice";
-import { Http, HttpMethod, HttpQuery } from "../http";
 import { ApiResponse } from "../types";
 import { createProvider } from "./provider";
 import { isEqual } from "../is-equal";
-import { getEnv } from "../env";
-
-/**
- * Defines the types of features that can be included in an API endpoint configuration.
- * 
- * These features determine what parameters are required when calling an API endpoint:
- * - `"body"` - Request requires a body payload
- * - `"params"` - Request requires URL path parameters for interpolation
- * - `"query"` - Request requires query string parameters
- * - `"headers"` - Request requires custom headers
- * 
- * @example
- * ```typescript
- * // API endpoint that accepts body and query parameters
- * type UserCreateFeatures = ["body", "query"];
- * 
- * // API endpoint that only accepts path parameters
- * type UserGetFeatures = ["params"];
- * 
- * // API endpoint with no additional parameters
- * type UserListFeatures = [];
- * ```
- */
-export type EntityFeature = "body" | "params" | "query" | "headers";
-
-/**
- * Conditional type that adds body argument if "body" is included in features array.
- * 
- * @template T - Array of EntityFeature types
- * @returns Tuple with body argument if "body" feature is present, empty tuple otherwise
- */
-type BodyArg<T extends readonly EntityFeature[]> = "body" extends T[number] ? [body: unknown] : [];
-
-/**
- * Conditional type that adds params argument if "params" is included in features array.
- * 
- * @template T - Array of EntityFeature types
- * @returns Tuple with params argument if "params" feature is present, empty tuple otherwise
- */
-type ParamsArg<T extends readonly EntityFeature[]> = "params" extends T[number] ? [params: Record<string, unknown>] : [];
-
-/**
- * Conditional type that adds query argument if "query" is included in features array.
- * 
- * @template T - Array of EntityFeature types
- * @returns Tuple with query argument if "query" feature is present, empty tuple otherwise
- */
-type QueryArg<T extends readonly EntityFeature[]> = "query" extends T[number] ? [query: HttpQuery] : [];
-
-/**
- * Conditional type that adds headers argument if "headers" is included in features array.
- * 
- * @template T - Array of EntityFeature types
- * @returns Tuple with headers argument if "headers" feature is present, empty tuple otherwise
- */
-type HeadersArg<T extends readonly EntityFeature[]> = "headers" extends T[number] ? [headers: Record<string, string>] : [];
-
-/**
- * Combines all possible API arguments based on the features array.
- * 
- * Creates a tuple type that includes arguments in a specific order:
- * body, params, query, headers - only if their corresponding features are enabled.
- * 
- * @template T - Array of EntityFeature types that determine which arguments are required
- * 
- * @example
- * ```typescript
- * // For features ["body", "query"]
- * type Args1 = ApiArgs<["body", "query"]>;
- * // Result: [body: unknown, query: HttpQuery]
- * 
- * // For features ["params"]
- * type Args2 = ApiArgs<["params"]>;
- * // Result: [params: Record<string, unknown>]
- * 
- * // For features []
- * type Args3 = ApiArgs<[]>;
- * // Result: []
- * ```
- */
-type ApiArgs<T extends readonly EntityFeature[]> = [
-  ...BodyArg<T>,
-  ...ParamsArg<T>, 
-  ...QueryArg<T>,
-  ...HeadersArg<T>
-];
-
-/**
- * Represents an API request configuration with type safety for arguments and response.
- * 
- * Encapsulates both the unique identifier and the function that performs the HTTP request.
- * The function signature is automatically typed based on the features array to ensure
- * correct argument types are passed.
- * 
- * @template Data - The expected response data type
- * @template Args - Array of EntityFeature types that determine function arguments
- * 
- * @example
- * ```typescript
- * // API request for user creation with body and query parameters
- * const createUserRequest: ApiRequest<User, ["body", "query"]> = {
- *   key: 'users.create',
- *   fn: async (body: CreateUserData, query: { notify?: boolean }) => {
- *     return http.request({
- *       method: 'POST',
- *       url: '/users',
- *       body,
- *       query
- *     });
- *   }
- * };
- * 
- * // API request for user by ID with path parameters
- * const getUserRequest: ApiRequest<User, ["params"]> = {
- *   key: 'users.getById',
- *   fn: async (params: { id: string }) => {
- *     return http.request({
- *       method: 'GET',
- *       url: '/users/:id',
- *       params
- *     });
- *   }
- * };
- * 
- * // Simple API request with no parameters
- * const listUsersRequest: ApiRequest<User[]> = {
- *   key: 'users.list',
- *   fn: async () => {
- *     return http.request({
- *       method: 'GET',
- *       url: '/users'
- *     });
- *   }
- * };
- * ```
- */
-export interface ApiRequest<Data, Args extends readonly EntityFeature[] = readonly []> {
-  /**
-   * Unique identifier for the API request, typically in format "entity.action"
-   * Used for caching, debugging, and request tracking
-   */
-  key: string;
-  
-  /**
-   * Function that performs the actual HTTP request
-   * Arguments are automatically typed based on the Args template parameter
-   */
-  fn: (...args: ApiArgs<Args>) => Promise<ApiResponse<Data>>;
-}
-
-/**
- * Type definition for API endpoints configuration.
- * 
- * Represents a nested structure where the first level defines entities
- * and the second level defines actions/endpoints for each entity.
- * 
- * @example
- * ```typescript
- * const endpoints: Endpoints = {
- *   users: {
- *     list: '/users',
- *     create: '/users',
- *     getById: '/users/:id',
- *     update: '/users/:id',
- *     delete: '/users/:id'
- *   },
- *   posts: {
- *     list: '/posts',
- *     getByUser: '/users/:userId/posts',
- *     create: '/posts',
- *     getById: '/posts/:id'
- *   }
- * };
- * ```
- */
-export type Endpoints = {
-  [x: string]: {
-    [y: string]: string;
-  }
-}
-
-/**
- * Extracts an entity's endpoint configuration from the Endpoints type.
- * 
- * @template Endpoint - The Endpoints configuration type
- * @returns The endpoint configuration for a specific entity
- */
-type EndpointItem<Endpoint extends Endpoints> = Endpoint[keyof Endpoint];
-
-/**
- * Extracts all possible endpoint keys (action names) from an endpoint configuration.
- * 
- * @template Endpoint - The Endpoints configuration type
- * @returns Union type of all endpoint action names
- * 
- * @example
- * ```typescript
- * type UserEndpoints = {
- *   list: '/users';
- *   create: '/users';
- *   getById: '/users/:id';
- * };
- * 
- * type UserActions = EndpointKey<{ users: UserEndpoints }>;
- * // Result: "list" | "create" | "getById"
- * ```
- */
-export type EndpointKey<Endpoint extends Endpoints> = keyof EndpointItem<Endpoint>;
-
-/**
- * Represents a route configuration tuple with HTTP method and features.
- * 
- * The first element is always the HTTP method, followed by optional
- * EntityFeature elements that determine what arguments the endpoint accepts.
- * 
- * @template Args - Array of EntityFeature types
- * 
- * @example
- * ```typescript
- * // GET request with no additional parameters
- * type ListRoute = RouteItem<[]>;
- * // Result: readonly [HttpMethod]
- * 
- * // POST request with body and query parameters
- * type CreateRoute = RouteItem<["body", "query"]>;
- * // Result: readonly [HttpMethod, "body", "query"]
- * 
- * // PUT request with body and path parameters
- * type UpdateRoute = RouteItem<["body", "params"]>;
- * // Result: readonly [HttpMethod, "body", "params"]
- * ```
- */
-type RouteItem<Args extends readonly EntityFeature[]> = readonly [HttpMethod, ...Args];
-
-/**
- * Configuration object for creating a slice API with typed endpoints.
- * 
- * Defines the endpoints, entity selection, HTTP client, and route configurations
- * that determine how API requests are made and what parameters they accept.
- * 
- * @template Endpoint - The endpoints configuration type
- * @template Args - Array of EntityFeature types supported by this API
- * 
- * @example
- * ```typescript
- * const apiConfig: SliceApiConfigs<typeof endpoints, ["body", "params", "query"]> = {
- *   endpoints: {
- *     users: {
- *       list: '/users',
- *       create: '/users',
- *       getById: '/users/:id',
- *       update: '/users/:id'
- *     }
- *   },
- *   entity: 'users',
- *   http: new Http(),
- *   target: {
- *     list: [HttpMethod.GET],
- *     create: [HttpMethod.POST, "body"],
- *     getById: [HttpMethod.GET, "params"],
- *     update: [HttpMethod.PUT, "body", "params"]
- *   }
- * };
- * ```
- */
-export type SliceApiConfigs<Endpoint extends Endpoints, Args extends Array<EntityFeature>> = {
-  /** The complete endpoints configuration */
-  endpoints: Endpoint;
-  
-  /** The entity key to use from the endpoints configuration */
-  entity: keyof Endpoint;
-  
-  /** Optional HTTP client instance (defaults to new Http()) */
-  http?: Http;
-  
-  /** 
-   * Route configurations mapping endpoint actions to HTTP methods and features
-   * Each key corresponds to an endpoint action, each value defines the HTTP method
-   * and what parameters the endpoint accepts
-   */
-  target: {
-    [x in EndpointKey<Endpoint>]?: RouteItem<Args>;
-  };
-};
-
-/**
- * Generates a typed API slice with auto-configured request functions.
- * 
- * Creates an object where each endpoint action becomes a typed ApiRequest
- * with the correct parameter signature based on the route configuration.
- * The type inference ensures that calling the API functions requires
- * the correct arguments in the right order.
- * 
- * @template Endpoint - The endpoints configuration type
- * @template Config - The slice API configuration type
- * 
- * @example
- * ```typescript
- * const endpoints = {
- *   users: {
- *     list: '/users',
- *     create: '/users',
- *     getById: '/users/:id'
- *   }
- * };
- * 
- * const config = {
- *   endpoints,
- *   entity: 'users' as const,
- *   target: {
- *     list: [HttpMethod.GET] as const,
- *     create: [HttpMethod.POST, "body"] as const,
- *     getById: [HttpMethod.GET, "params"] as const
- *   }
- * };
- * 
- * type UserApi = SliceApi<typeof endpoints, typeof config>;
- * // Result:
- * // {
- * //   list: ApiRequest<unknown, []>;
- * //   create: ApiRequest<unknown, ["body"]>;
- * //   getById: ApiRequest<unknown, ["params"]>;
- * // }
- * ```
- */
-export type SliceApi<Endpoint extends Endpoints, Config extends SliceApiConfigs<Endpoint, EntityFeature[]>> = {
-  [K in EndpointKey<Endpoint>]: Config["target"][K] extends RouteItem<infer Args>
-    ? Args extends readonly EntityFeature[]
-      ? ApiRequest<unknown, Args>
-      : ApiRequest<unknown>
-    : ApiRequest<unknown>;
-}
+import { logger } from "../logger";
+import { ApiRequest, Endpoints, MakeApiRequestResult, RequestFeature } from "../make-requests";
 
 /**
  * Internal global state for managing API slices and logging.
@@ -343,19 +12,10 @@ export type SliceApi<Endpoint extends Endpoints, Config extends SliceApiConfigs<
  * Maintains a registry of created API slices and provides
  * environment-aware warning functionality for development debugging.
  */
-interface GlobalSlice {
+interface GlobalAPI {
   /** Registry of all created API slices by entity name */
-  current: Record<string, SliceApi<Endpoints, SliceApiConfigs<Endpoints, any[]>>>;
-  
-  /** Environment-aware warning function for debugging */
-  warn: typeof console.warn;
+  current: MakeApiRequestResult<Endpoints>;
 }
-
-/**
- * Warning prefix for API-related log messages.
- * Uses ANSI color codes to display warnings in yellow for better visibility.
- */
-const warnPrefix = "\x1b[33m[@ffsm/manapi]\x1b[0m";
 
 /**
  * Global API slice registry and utility functions.
@@ -363,201 +23,11 @@ const warnPrefix = "\x1b[33m[@ffsm/manapi]\x1b[0m";
  * Manages all created API slices and provides environment-aware logging.
  * Warnings are only shown in development mode or when API_DEBUG is enabled.
  */
-const globalAPISlice: GlobalSlice = {
+const globalAPIRequests: GlobalAPI = {
   current: {},
-  warn: (message?: any, ...optionalParams: any[]) => {
-    const allowLog = getEnv("NODE_ENV") !== "production" || getEnv("API_DEBUG") === "true";
-    allowLog && console.warn(`${warnPrefix} ${message}`, ...optionalParams);
-  },
 };
 
-/**
- * Creates a typed API slice from endpoint configuration.
- * 
- * This function generates a collection of ApiRequest objects based on the provided
- * configuration. Each endpoint action is transformed into a typed request function
- * that automatically handles HTTP method, URL, and parameter binding.
- * 
- * The function performs validation to ensure endpoints exist and logs warnings
- * for missing or invalid configurations in development mode.
- * 
- * @template Endpoint - The endpoints configuration type
- * @template Config - The slice API configuration extending SliceApiConfigs
- * 
- * @param cog - Configuration object containing endpoints, entity, target routes, and optional HTTP client
- * @param cog.entity - The entity key to extract from endpoints
- * @param cog.target - Route configurations mapping actions to HTTP methods and features
- * @param cog.endpoints - Complete endpoints configuration object
- * @param cog.http - Optional HTTP client (defaults to new Http())
- * 
- * @returns Typed API slice with request functions for each configured endpoint
- * 
- * @example
- * Basic API slice creation:
- * ```typescript
- * const endpoints = {
- *   users: {
- *     list: '/users',
- *     create: '/users',
- *     getById: '/users/:id',
- *     update: '/users/:id',
- *     delete: '/users/:id'
- *   }
- * };
- * 
- * const userApi = sliceApi({
- *   endpoints,
- *   entity: 'users',
- *   target: {
- *     list: [HttpMethod.GET],
- *     create: [HttpMethod.POST, "body"],
- *     getById: [HttpMethod.GET, "params"],
- *     update: [HttpMethod.PUT, "body", "params"],
- *     delete: [HttpMethod.DELETE, "params"]
- *   }
- * });
- * 
- * // Usage:
- * const listResponse = await userApi.list.fn();
- * const createResponse = await userApi.create.fn({ name: 'John', email: 'john@example.com' });
- * const getResponse = await userApi.getById.fn({ id: '123' });
- * const updateResponse = await userApi.update.fn(
- *   { name: 'John Updated' }, 
- *   { id: '123' }
- * );
- * ```
- * 
- * @example
- * API slice with custom HTTP client and all features:
- * ```typescript
- * const endpoints = {
- *   posts: {
- *     list: '/posts',
- *     create: '/posts',
- *     getByUser: '/users/:userId/posts',
- *     update: '/posts/:id'
- *   }
- * };
- * 
- * const customHttp = new Http({
- *   baseURL: 'https://api.example.com',
- *   defaultHeaders: { 'Authorization': 'Bearer token' }
- * });
- * 
- * const postApi = sliceApi({
- *   endpoints,
- *   entity: 'posts',
- *   http: customHttp,
- *   target: {
- *     list: [HttpMethod.GET, "query"],
- *     create: [HttpMethod.POST, "body", "headers"],
- *     getByUser: [HttpMethod.GET, "params", "query"],
- *     update: [HttpMethod.PUT, "body", "params", "headers"]
- *   }
- * });
- * 
- * // Usage with all features:
- * await postApi.list.fn({ page: 1, limit: 10 }); // query
- * await postApi.create.fn(
- *   { title: 'New Post', content: 'Content...' }, // body
- *   { 'Content-Type': 'application/json' } // headers
- * );
- * await postApi.getByUser.fn(
- *   { userId: '123' }, // params
- *   { status: 'published' } // query
- * );
- * await postApi.update.fn(
- *   { title: 'Updated Post' }, // body
- *   { id: '456' }, // params
- *   { 'If-Match': 'etag123' } // headers
- * );
- * ```
- * 
- * @example
- * Error handling and validation:
- * ```typescript
- * const api = sliceApi({
- *   endpoints: {
- *     users: {
- *       list: '/users',
- *       // Missing 'create' endpoint
- *     }
- *   },
- *   entity: 'users',
- *   target: {
- *     list: [HttpMethod.GET],
- *     create: [HttpMethod.POST, "body"], // This will log a warning
- *     invalid: [HttpMethod.GET] // This will also log a warning
- *   }
- * });
- * 
- * // In development mode, warnings will be logged for:
- * // - Missing 'create' endpoint in users configuration
- * // - Invalid 'invalid' action not found in endpoints
- * ```
- */
-export function sliceApi<
-  Endpoint extends Endpoints,
-  Config extends SliceApiConfigs<Endpoint, EntityFeature[]>
->(cog: Config): SliceApi<Endpoint, Config> {
-  const { entity, target, endpoints, http = new Http() } = cog;
-  const paths = endpoints[entity];
 
-  if (!paths) {
-    globalAPISlice.warn(`Entity "${String(entity)}" not found in endpoints`);
-    return {} as SliceApi<Endpoint, Config>;
-  }
-
-  const slice: Record<string, ApiRequest<unknown>> = {};
-
-  Object.entries(target).forEach(([key, data]) => {
-    if (paths[key] === undefined || paths[key] === null) {
-      globalAPISlice.warn(`Path "${key}" not found for entity "${String(entity)}"`);
-      return;
-    }
-  
-    slice[key] = {
-      key: `${String(entity)}.${key}`,
-      fn: (...args) => {
-        const method = (data?.[0] || HttpMethod.GET) as HttpMethod;
-
-        let argIndex = 0;
-        let body: unknown = undefined,
-          params: Record<string, unknown> | undefined = undefined,
-          query: HttpQuery | undefined = undefined,
-          headers: Record<string, string> = {};
-
-        if (data?.includes("body")) {
-          body = args[argIndex++];
-        }
-
-        if (data?.includes("params")) {
-          params = args[argIndex++];
-        }
-
-        if (data?.includes("query")) {
-          query = args[argIndex++];
-        }
-
-        if (data?.includes("headers")) {
-          headers = args[argIndex++];
-        }
-
-        return http.request({
-          method,
-          url: paths[key],
-          body,
-          headers,
-          params,
-          query,
-        });
-      },
-    };
-  });
-
-  globalAPISlice.current[entity as string] = slice;
-  return slice as SliceApi<Endpoint, Config>;
-}
 
 /**
  * Represents a cached API item with request arguments, response, and loading state.
@@ -853,7 +323,7 @@ export const ApiManageProvider = provider.Provider;
  * }
  * ```
  */
-export function useApi<DataType, Args extends readonly EntityFeature[] = readonly []>(request: ApiRequest<DataType, Args>) {
+export function useApi<DataType, Args extends readonly RequestFeature[] = readonly []>(request: ApiRequest<DataType, Args>) {
   const { fetched, setApi } = provider.useProvider();
   const item = (fetched[request.key] ?? null) as unknown as ApiItem<DataType, unknown[]> | null;
   const debounceTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -969,7 +439,7 @@ function resolveApiPath(path: string): ApiRequest<unknown> | null {
   const cleanPath = path.replace(/[@/]/g, '.');
   const parts = cleanPath.split('.');
 
-  let current: Record<string, unknown> = globalAPISlice.current;
+  let current: Record<string, unknown> = globalAPIRequests.current;
 
   for (const part of parts) {
     if (current && typeof current === 'object' && part in current) {
@@ -977,11 +447,11 @@ function resolveApiPath(path: string): ApiRequest<unknown> | null {
       if (next && typeof next === 'object') {
         current = next as Record<string, unknown>;
       } else {
-        globalAPISlice.warn(`API path "${path}" not found`);
+        logger.warn(`API path "${path}" not found`);
         return null;
       }
     } else {
-      globalAPISlice.warn(`API path "${path}" not found`);
+      logger.warn(`API path "${path}" not found`);
       return null;
     }
   }
@@ -990,8 +460,8 @@ function resolveApiPath(path: string): ApiRequest<unknown> | null {
   if (isApiRequest(current)) {
     return current;
   }
-  
-  globalAPISlice.warn(`API path "${path}" does not resolve to a valid API request`);
+
+  logger.warn(`API path "${path}" does not resolve to a valid API request`);
   return null;
 }
 
@@ -1330,3 +800,131 @@ export function useApiQuery<T>(apiRequest: ApiRequest<T>) {
   ] as const;
 }
 
+/**
+ * Registers API requests with the global API management system.
+ * 
+ * This function sets up the global registry of API requests that enables
+ * string-based API path resolution for useApiMutation and other utilities.
+ * It should be called once during application initialization with the
+ * result from makeRequests.
+ * 
+ * The registered API requests become available for use with string paths
+ * in hooks like useApiMutation, which can then resolve paths like
+ * "users.create" or "posts.list" to their corresponding API functions.
+ * 
+ * @param {MakeApiRequestResult<Endpoints>} requests - The API requests object returned from makeRequests
+ * 
+ * @example
+ * Basic setup:
+ * ```typescript
+ * import { makeRequests, entity, setApiRequest } from '@ffsm/manapi';
+ * import { HttpMethod } from '@ffsm/manapi';
+ * 
+ * // Create API client
+ * const api = makeRequests({
+ *   endpoints: {
+ *     Users: entity({
+ *       list: ["users", HttpMethod.GET, "headers"],
+ *       create: ["users", HttpMethod.POST, "body", "headers"],
+ *       getById: ["users/{id}", HttpMethod.GET, "params", "headers"],
+ *       update: ["users/{id}", HttpMethod.PUT, "body", "params", "headers"],
+ *       delete: ["users/{id}", HttpMethod.DELETE, "params", "headers"]
+ *     }),
+ *     Posts: entity({
+ *       list: ["posts", HttpMethod.GET, "headers"],
+ *       create: ["posts", HttpMethod.POST, "body", "headers"]
+ *     })
+ *   }
+ * });
+ * 
+ * // Register with global system
+ * setApiRequest(api);
+ * 
+ * // Now string paths work in components
+ * function CreateUserForm() {
+ *   const [createUser, { loading, error }] = useApiMutation('Users.create');
+ *   // ... rest of component
+ * }
+ * ```
+ * 
+ * @example
+ * Application initialization:
+ * ```typescript
+ * // api/index.ts
+ * import { makeRequests, entity, setApiRequest } from '@ffsm/manapi';
+ * 
+ * const apiClient = makeRequests({
+ *   endpoints: {
+ *     Users: entity({
+ *       list: ["users", HttpMethod.GET, "query", "headers"],
+ *       create: ["users", HttpMethod.POST, "body", "headers"]
+ *     }),
+ *     Posts: entity({
+ *       list: ["posts", HttpMethod.GET, "query", "headers"],
+ *       create: ["posts", HttpMethod.POST, "body", "headers"]
+ *     }, "https://api.posts.com")
+ *   }
+ * });
+ * 
+ * // Register globally
+ * setApiRequest(apiClient);
+ * 
+ * export { apiClient };
+ * 
+ * // App.tsx
+ * import './api'; // Ensures registration happens
+ * import { ApiManageProvider } from '@ffsm/manapi/react';
+ * 
+ * function App() {
+ *   return (
+ *     <ApiManageProvider>
+ *       <Router>
+ *         <Routes>
+ *           <Route path="/users" component={UserList} />
+ *           <Route path="/posts" component={PostList} />
+ *         </Routes>
+ *       </Router>
+ *     </ApiManageProvider>
+ *   );
+ * }
+ * ```
+ * 
+ * @example
+ * Usage after registration:
+ * ```typescript
+ * // Any component can now use string paths
+ * function UserManagement() {
+ *   // These all work because setApiRequest was called
+ *   const [createUser, { loading: creating }] = useApiMutation('Users.create');
+ *   const [updateUser, { loading: updating }] = useApiMutation('Users.update');
+ *   const [deleteUser, { loading: deleting }] = useApiMutation('Users.delete');
+ *   
+ *   const handleCreateUser = async (userData) => {
+ *     const response = await createUser(userData, { Authorization: 'Bearer token' });
+ *     if (response.success) {
+ *       console.log('User created:', response.data);
+ *     }
+ *   };
+ *   
+ *   return (
+ *     <div>
+ *       <button onClick={() => handleCreateUser(newUserData)} disabled={creating}>
+ *         {creating ? 'Creating...' : 'Create User'}
+ *       </button>
+ *     </div>
+ *   );
+ * }
+ * ```
+ * 
+ * @note This function should only be called once during application initialization.
+ *       Calling it multiple times will overwrite the previous registration.
+ * 
+ * @see {@link makeRequests} For creating the API requests object
+ * @see {@link useApiMutation} For using registered APIs with string paths
+ * @see {@link entity} For creating entity configurations
+ * 
+ * @since 1.0.0
+ */
+export function setApiRequests(requests: MakeApiRequestResult<Endpoints>) {
+  globalAPIRequests.current = requests;
+}

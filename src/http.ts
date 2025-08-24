@@ -2,6 +2,7 @@ import { ApiResponse, IStorage } from "./types";
 import { flatten } from "./flatten";
 import { interpolate } from "./interpolate";
 import { getEnv } from "./env";
+import { storage } from "./storage";
 
 /**
  * HTTP method enumeration for type-safe request method specification.
@@ -154,12 +155,6 @@ export interface HttpRequest {
  */
 export class Http {
   /**
-   * Base URL for all HTTP requests. Retrieved from API_BASE_URL environment variable.
-   * @private
-   */
-  private baseURL: string;
-
-  /**
    * Custom storage implementation for token persistence.
    * @private
    */
@@ -231,9 +226,7 @@ export class Http {
    * // Will use API_BASE_URL from environment or default to "/"
    * ```
    */
-  constructor() {
-    this.baseURL = getEnv("API_BASE_URL", "/");
-  }
+  constructor(private readonly baseURL: string = getEnv("API_BASE_URL", "/")) {}
 
   /**
    * Sets a custom storage implementation for authentication token persistence.
@@ -382,22 +375,17 @@ export class Http {
 
     let token = "";
 
+    // Check custom storage first
     if (this.storage) {
       token = (this.storage.getItem(authTokenKey) as string) || "";
     }
 
-    if (typeof window !== "undefined") {
-      if (!token && Http.authDetectToken.includes("localStorage")) {
-        token = window.localStorage.getItem(authTokenKey) || "";
-      }
-
-      if (!token && Http.authDetectToken.includes("sessionStorage")) {
-        token = window.sessionStorage.getItem(authTokenKey) || "";
-      }
-
-      if (!token && Http.authDetectToken.includes("cookie")) {
-        const cookie = document.cookie.split(";").find((c) => c.trim().startsWith(`${authTokenKey}=`));
-        token = cookie ? cookie.split("=")[1] : "";
+    // Check enabled storage types if no custom storage or token not found
+    if (!token && typeof window !== "undefined") {
+      for (const storageType of Http.authDetectToken) {
+        const storageInstance = storage.from(storageType as "localStorage" | "sessionStorage" | "cookie");
+        token = storageInstance.getItem(authTokenKey) || "";
+        if (token) break;
       }
     }
 
